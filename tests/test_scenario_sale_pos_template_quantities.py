@@ -1,7 +1,7 @@
 import unittest
 from decimal import Decimal
 
-from proteus import Model
+from proteus import Model, Wizard
 from trytond.modules.account.tests.tools import (create_chart,
                                                  create_fiscalyear, create_tax,
                                                  get_accounts)
@@ -14,7 +14,7 @@ from trytond.tests.test_tryton import drop_db
 from trytond.tests.tools import activate_modules, set_user
 
 
-class Test(unittest.TestCase):
+class TestSalePosTemplateQuantities(unittest.TestCase):
 
     def setUp(self):
         drop_db()
@@ -131,3 +131,71 @@ class Test(unittest.TestCase):
         sale_line.quantity = 2.0
         sale.save()
         sale.reload()
+
+        # Set a quantity for the Red/Large variant
+        sale_line, = [line for line in sale.lines
+            if line.template == template]
+        large, = [value for attribute in attributes
+            if attribute.code == 'sizes'
+            for value in attribute.values if value.code == 'L']
+        with config.set_context(
+                active_model='sale.line', active_id=sale_line.id,
+                active_ids=[sale_line.id]):
+            set_quantities = Wizard(
+                'sale_pos.set_quantities', [sale_line], config=config)
+            red_line, = [line for line in set_quantities.form.lines
+                if line.attribute_value_x.code == 'R']
+            setattr(red_line, 'attribute_value_y_%d' % large.id, 2)
+            set_quantities.execute('set_')
+
+        sale.reload()
+        sale_line, = [line for line in sale.lines
+            if line.template == template]
+        self.assertEqual(sale_line.quantity, 2)
+        child_line, = sale_line.template_childs
+        self.assertEqual(child_line.quantity, 2)
+        self.assertEqual(
+            {value.code for value in child_line.product.attribute_values},
+            {'R', 'L'})
+
+        # Add a new size and generate its variants
+        sizes, = [attribute for attribute in attributes
+            if attribute.code == 'sizes']
+        sizes.values.new(name='Small', code='S')
+        sizes.save()
+        sizes.reload()
+        small, = [value for value in sizes.values if value.code == 'S']
+        template.click('generate_variants')
+
+        # Proteus caches model field definitions like a real client. Reload
+        # the wizard models to receive the new dynamic size field.
+        Model.reset(
+            config, 'sale_pos.set_quantities.start',
+            'sale_pos.set_quantities.start.line')
+
+        # Set a quantity for the new Black/Small variant
+        sale.reload()
+        sale_line, = [line for line in sale.lines
+            if line.template == template]
+        with config.set_context(
+                active_model='sale.line', active_id=sale_line.id,
+                active_ids=[sale_line.id]):
+            set_quantities = Wizard(
+                'sale_pos.set_quantities', [sale_line], config=config)
+            black_line, = [line for line in set_quantities.form.lines
+                if line.attribute_value_x.code == 'B']
+            setattr(black_line, 'attribute_value_y_%d' % small.id, 3)
+            set_quantities.execute('set_')
+
+        sale.reload()
+        sale_line, = [line for line in sale.lines
+            if line.template == template]
+        self.assertEqual(sale_line.quantity, 5)
+        quantities = {
+            frozenset(value.code
+                for value in line.product.attribute_values): line.quantity
+            for line in sale_line.template_childs}
+        self.assertEqual(quantities, {
+                frozenset({'R', 'L'}): 2,
+                frozenset({'B', 'S'}): 3,
+                })
