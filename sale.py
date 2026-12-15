@@ -286,6 +286,32 @@ class SetQuantitiesStart(ModelView):
     '''Set Quantities Wizard'''
     __name__ = 'sale_pos.set_quantities.start'
 
+    @classmethod
+    def fields_view_get(cls, view_id=None, view_type='form', level=None):
+        """Return a cached view for the template's current size layout.
+
+        The generated view contains one dynamic column per size. ModelView's
+        cache key includes the transaction context, so adding a signature with
+        the template and its current sizes creates a new cache entry whenever
+        a size is added, removed, reordered, or renamed. This prevents stale
+        columns without disabling the view cache.
+        """
+        SaleLine = Pool().get('sale.line')
+
+        template_line = SaleLine(Transaction().context.get('active_id'))
+        if not template_line.id or not template_line.template:
+            return super().fields_view_get(
+                view_id=view_id, view_type=view_type, level=level)
+
+        size_signature = tuple(
+            (value.id, value.sequence, value.rec_name)
+            for value in template_line.template.get_y_attribute_values())
+        with Transaction().set_context(
+                sale_pos_template_quantities_view_signature=(
+                    template_line.template.id, size_signature)):
+            return super().fields_view_get(
+                view_id=view_id, view_type=view_type, level=level)
+
     template_line = fields.Many2One('sale.line', 'Template Line', domain=[
             ('type', '=', 'template'),
             ])
@@ -421,7 +447,7 @@ class SetQuantitiesStartLine(ModelView):
                                 Eval(name, -1) != 0),
                             })
                     res[name]['string'] = (' ' * 12) + attribute_value.rec_name
-            if 'total' in fields_names:
+            if fields_names is None or 'total' in fields_names:
                 res['total']['on_change_with'] = y_field_names
         return res
 
