@@ -357,7 +357,7 @@ class SetQuantitiesStartLine(ModelView):
                     continue
             d[name] = float(value) if value is not None else None
             Record = record(
-                self.__name__ + '._record', self._values.__slots__ + (name, ))
+                self.__name__ + '._record', (*self._values.__slots__, name))
             self._values = Record(**d)
             return
         return super().__setattr__(name, value)
