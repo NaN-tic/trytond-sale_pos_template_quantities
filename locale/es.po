@@ -89,3 +89,11 @@ msgstr "Cancelar"
 msgctxt "wizard_button:sale_pos.set_quantities,start,set_:"
 msgid "Set"
 msgstr "Fijar"
+
+msgctxt "model:sale_pos.set_quantities.start,string:"
+msgid "Sale Pos Set Quantities Start"
+msgstr "Asistente para fijar cantidades"
+
+msgctxt "model:sale_pos.set_quantities.start.line,string:"
+msgid "Sale Pos Set Quantities Start Line"
+msgstr "Línea del asistente para fijar cantidades"
